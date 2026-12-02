@@ -3,13 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Editor Quaderno PDF a Quadretti (Selettivo)</title>
+  <title>Editor Quaderno PDF a Righe (Selettivo)</title>
   
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Are+You+Serious&family=Caveat+Brush&family=Caveat:wght@400..700&family=Handlee&family=Indie+Flower&family=Reenie+Beanie&display=swap" rel="stylesheet">
+  
   <style>
     :root {
       --paper-bg: #fafafa;
@@ -68,9 +69,8 @@
       right: 0;
       bottom: 0;
       left: 60px;
-      background-image: 
-        linear-gradient(transparent 29px, var(--line-color) 29px),
-        linear-gradient(90deg, transparent 29px, var(--line-color) 29px);
+      /* Ripristinato il background a singole righe orizzontali */
+      background: linear-gradient(transparent 29px, var(--line-color) 29px);
       background-size: 30px 30px;
       padding-top: 30px;
     }
@@ -107,33 +107,34 @@
     .btn-pdf { background: #d32f2f; color: white; }
     .btn-clear { background: #666; color: white; }
     input[type="number"] { width: 50px; padding: 2px 5px; }
+    ::highlight(editor-selection) {
+      background-color: rgba(26, 115, 232, 0.25);
+    }
   </style>
-</head>
+<script src="/_aistudio-iframe.js?v=659ba4cc"></script></head>
 <body>
   <div class="toolbar">
     <div>
       <label>Font:</label>
       <select id="fontFamily" onchange="applyFont()">
-       <option value="'Handlee', cursive">Handlee</option>
+        <option value="'Handlee', cursive">Handlee</option>
         <option value="'Caveat', cursive">Caveat</option>
         <option value="'Indie Flower', cursive">Indie Flower</option>
-        <option value="'Reenie Beanie'", cursive;>Reenie Beanie</option>
-       <option value= "'Are You Serious'", cursive;>Are You Serious</option>
-      <option value="'Caveat Brush'", cursive;>Caveat Brush</option>
+        <option value="'Reenie Beanie', cursive">Reenie Beanie</option>
+        <option value="'Are You Serious', cursive">Are You Serious</option>
+        <option value="'Caveat Brush', cursive">Caveat Brush</option>
       </select>
     </div>
     <div>
       <label>Grandezza:</label>
-      <!-- Rimossi eventi conflittuali, tenuto solo onchange -->
-      <input type="number" id="fontSize" value="20" min="12" max="50" step="2" onchange="applySize()"> px
+      <input type="number" id="fontSize" value="20" min="12" max="50" step="2" oninput="applySize(false)" onchange="applySize(true)" onkeydown="if(event.key==='Enter'){event.preventDefault(); applySize(true, true);}"> px
     </div>
     <div>
       <label>Colore:</label>
-      <!-- oninput fa applicare il colore live mentre lo si trascina -->
       <input type="color" id="penColor" value="#1a237e" oninput="applyColor()" onchange="applyColor()">
     </div>
     <button class="btn-clear" onclick="clearAll()">Pulisci</button>
-    <button class="btn-pdf" id="btnExport" onclick="generatePDF()">Esporta PDF</button>
+    <button class="btn-pdf" id="btnExport" onclick="generatePDF()">Esporta PDF a Righe</button>
   </div>
 
   <div class="paper" id="printable-area">
@@ -146,118 +147,385 @@
     const editor = document.getElementById('editor');
     let savedRange = null;
 
-    // All'avvio della pagina forziamo il cursore nell'editor così è pronto da usare
+    // All'avvio della pagina forziamo il cursore nell'editor
     window.onload = () => { editor.focus(); };
 
-    // Salva in memoria la selezione solo quando sei dentro l'editor
+    function updateVisualHighlight() {
+      if (!('highlights' in CSS) || typeof Highlight === 'undefined') return;
+      if (document.activeElement !== editor && savedRange && !savedRange.collapsed && editor.contains(savedRange.commonAncestorContainer)) {
+        CSS.highlights.set('editor-selection', new Highlight(savedRange));
+      } else {
+        CSS.highlights.delete('editor-selection');
+      }
+    }
+
+    editor.addEventListener('blur', () => setTimeout(updateVisualHighlight, 0));
+    editor.addEventListener('focus', updateVisualHighlight);
+
+    function rgbToHex(rgb) {
+      const match = rgb.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+      if (!match) return null;
+      const toHex = (n) => parseInt(n, 10).toString(16).padStart(2, '0');
+      return '#' + toHex(match[1]) + toHex(match[2]) + toHex(match[3]);
+    }
+
+    function syncToolbarWithRange(range) {
+      if (document.activeElement !== editor) return;
+      const container = range.startContainer;
+      const el = container.nodeType === Node.TEXT_NODE ? container.parentElement : container;
+      if (!el || !editor.contains(el)) return;
+
+      const computed = window.getComputedStyle(el);
+
+      const rawFont = computed.fontFamily.split(',')[0].replace(/['"]/g, '').trim().toLowerCase();
+      const fontSelect = document.getElementById('fontFamily');
+      for (const opt of fontSelect.options) {
+        const optFont = opt.value.split(',')[0].replace(/['"]/g, '').trim().toLowerCase();
+        if (optFont === rawFont) {
+          fontSelect.value = opt.value;
+          break;
+        }
+      }
+
+      const px = Math.round(parseFloat(computed.fontSize));
+      const sizeInput = document.getElementById('fontSize');
+      if (!isNaN(px) && document.activeElement !== sizeInput) {
+        sizeInput.value = px;
+      }
+
+      const hex = rgbToHex(computed.color);
+      const colorInput = document.getElementById('penColor');
+      if (hex && document.activeElement !== colorInput) {
+        colorInput.value = hex;
+      }
+    }
+
+    // Salva in memoria la selezione clonando il Range
     document.addEventListener('selectionchange', () => {
       const selection = window.getSelection();
-      if (selection.rangeCount > 0 && editor.contains(selection.anchorNode)) {
-        savedRange = selection.getRangeAt(0);
+      if (!selection || selection.rangeCount === 0) return;
+      const range = selection.getRangeAt(0);
+      if (editor.contains(range.commonAncestorContainer)) {
+        savedRange = range.cloneRange();
+        syncToolbarWithRange(savedRange);
       }
     });
 
-    // Funzione chiave: Riattiva l'editor e rimette l'evidenziatore al suo posto
+    // Ripristina la selezione per non perdere il focus
     function restoreSelection() {
       if (!savedRange) return false;
-      editor.focus(); // Obbligatorio per far funzionare i comandi
+      editor.focus();
       const selection = window.getSelection();
       selection.removeAllRanges();
       selection.addRange(savedRange);
+      updateVisualHighlight();
       return true;
     }
 
-    function applyFont() {
-      if(restoreSelection()) {
-        const font = document.getElementById('fontFamily').value;
-        document.execCommand('fontName', false, font);
+    function getSelectedTextNodes(range) {
+      const nodes = [];
+      if (range.commonAncestorContainer.nodeType === Node.TEXT_NODE) {
+        nodes.push(range.commonAncestorContainer);
+        return nodes;
       }
+      const walker = document.createTreeWalker(
+        range.commonAncestorContainer,
+        NodeFilter.SHOW_TEXT,
+        null
+      );
+      let node;
+      while ((node = walker.nextNode())) {
+        if (range.intersectsNode(node)) {
+          nodes.push(node);
+        }
+      }
+      return nodes;
+    }
+
+    function applyStyleToSelection(prop, value, shouldFocusEditor) {
+      if (!savedRange || !editor.contains(savedRange.commonAncestorContainer)) {
+        savedRange = document.createRange();
+        savedRange.selectNodeContents(editor);
+        savedRange.collapse(false);
+      }
+
+      if (savedRange.collapsed) {
+        const container = savedRange.startContainer;
+        const parentEl = container.nodeType === Node.TEXT_NODE ? container.parentElement : container;
+
+        if (parentEl && parentEl !== editor && parentEl.tagName === 'SPAN' && parentEl.textContent === '\u200B') {
+          parentEl.style[prop] = value;
+          const textNode = parentEl.firstChild;
+          if (textNode) {
+            const newRange = document.createRange();
+            newRange.setStart(textNode, textNode.length);
+            newRange.collapse(true);
+            savedRange = newRange;
+          }
+        } else {
+          const span = document.createElement('span');
+          span.style[prop] = value;
+          const zwsp = document.createTextNode('\u200B');
+          span.appendChild(zwsp);
+          savedRange.insertNode(span);
+          const newRange = document.createRange();
+          newRange.setStart(zwsp, 1);
+          newRange.collapse(true);
+          savedRange = newRange;
+        }
+      } else {
+        const startNode = savedRange.startContainer;
+        const startOffset = savedRange.startOffset;
+        const endNode = savedRange.endContainer;
+        const endOffset = savedRange.endOffset;
+
+        const textNodes = getSelectedTextNodes(savedRange);
+        const wrappedNodes = [];
+
+        textNodes.forEach((node) => {
+          if (node.length === 0) return;
+          const localStart = node === startNode ? startOffset : 0;
+          const localEnd = node === endNode ? endOffset : node.length;
+          if (localStart >= localEnd) return;
+
+          if (localEnd < node.length) {
+            node.splitText(localEnd);
+          }
+          const target = localStart > 0 ? node.splitText(localStart) : node;
+
+          const parent = target.parentNode;
+          if (parent && parent !== editor && parent.tagName === 'SPAN' && parent.childNodes.length === 1) {
+            parent.style[prop] = value;
+          } else {
+            const span = document.createElement('span');
+            span.style[prop] = value;
+            parent.insertBefore(span, target);
+            span.appendChild(target);
+          }
+          wrappedNodes.push(target);
+        });
+
+        if (wrappedNodes.length > 0) {
+          const first = wrappedNodes[0];
+          const last = wrappedNodes[wrappedNodes.length - 1];
+          const newRange = document.createRange();
+          newRange.setStart(first, 0);
+          newRange.setEnd(last, last.length);
+          savedRange = newRange;
+        }
+      }
+
+      if (shouldFocusEditor) {
+        restoreSelection();
+      } else {
+        updateVisualHighlight();
+      }
+    }
+
+    function applyFont() {
+      const font = document.getElementById('fontFamily').value;
+      applyStyleToSelection('fontFamily', font, true);
     }
 
     function applyColor() {
-      if(restoreSelection()) {
-        const color = document.getElementById('penColor').value;
-        document.execCommand('foreColor', false, color);
-      }
+      const color = document.getElementById('penColor').value;
+      applyStyleToSelection('color', color, false);
     }
 
-    function applySize() {
-      // Se non avevi selezionato nulla, esce
-      if(!restoreSelection()) return; 
-      
-      const size = document.getElementById('fontSize').value;
-      
-      // Crea un'ancora temporanea per la grandezza
-      document.execCommand("fontSize", false, "7");
-      
-      // Converte l'ancora nei pixel scelti da te
-      const elements = editor.querySelectorAll("font[size='7']");
-      elements.forEach(el => {
-        el.removeAttribute("size");
-        el.style.fontSize = size + "px";
-      });
+    function applySize(isFinal = true, shouldFocusEditor = false) {
+      const sizeInput = document.getElementById('fontSize');
+      let size = parseInt(sizeInput.value, 10);
+
+      if (!isFinal) {
+        if (isNaN(size) || size < 10 || size > 72) return;
+      } else {
+        if (isNaN(size)) size = 20;
+        if (size < 12) size = 12;
+        if (size > 50) size = 50;
+        sizeInput.value = size;
+      }
+
+      applyStyleToSelection('fontSize', size + 'px', shouldFocusEditor);
     }
 
     function clearAll() {
       if(confirm("Cancellare tutto?")) {
         editor.innerHTML = "";
+        savedRange = null;
+        updateVisualHighlight();
+        editor.focus();
       }
     }
+function getVisualLines(editorEl) {
+  const editorTop = editorEl.getBoundingClientRect().top;
+  const rects = [];
+  const walker = document.createTreeWalker(editorEl, NodeFilter.SHOW_TEXT, null);
+  let node;
+  while ((node = walker.nextNode())) {
+    if (!node.nodeValue || node.nodeValue.length === 0) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const clientRects = range.getClientRects();
+    for (const r of clientRects) {
+      if (r.height > 0) {
+        rects.push({
+          top: r.top - editorTop,
+          bottom: r.bottom - editorTop
+        });
+      }
+    }
+  }
+  rects.sort((a, b) => a.top - b.top);
+  const merged = [];
+  for (const r of rects) {
+    if (merged.length === 0) {
+      merged.push({ ...r });
+    } else {
+      const last = merged[merged.length - 1];
+      if (r.top < last.bottom - 2) {
+        last.top = Math.min(last.top, r.top);
+        last.bottom = Math.max(last.bottom, r.bottom);
+      } else {
+        merged.push({ ...r });
+      }
+    }
+  }
+  return merged;
+}
+
 async function generatePDF() {
   const btn = document.getElementById('btnExport');
   const originalText = btn.innerText;
   btn.innerText = "Generazione in corso...";
   btn.disabled = true;
 
+  if ('highlights' in CSS) {
+    CSS.highlights.delete('editor-selection');
+  }
+
   const element = document.getElementById('printable-area');
-  const editor = document.getElementById('editor');
+  const paperContent = element.querySelector('.paper-content');
+
+  const prevScrollX = window.scrollX;
+  const prevScrollY = window.scrollY;
+  const prevEditorScrollTop = editor.scrollTop;
 
   // 1. Salviamo gli stili originali per ripristinarli dopo
+  const originalElementWidth = element.style.width;
+  const originalElementMaxWidth = element.style.maxWidth;
   const originalElementHeight = element.style.height;
+  const originalElementRadius = element.style.borderRadius;
+  const originalElementShadow = element.style.boxShadow;
   const originalEditorHeight = editor.style.height;
-  const originalOverflow = editor.style.overflowY;
+  const originalEditorOverflow = editor.style.overflowY;
+  const originalEditorMarginTop = editor.style.marginTop;
 
-  // 2. Calcoliamo l'altezza REALE basandoci sul testo dell'editor, aggiungendo 50px di margine finale
-  const fullHeight = editor.scrollHeight + 50;
-
-  // 3. Espandiamo tutto per mostrare il contenuto
-  element.style.height = fullHeight + 'px';
-  editor.style.height = fullHeight + 'px';
-  editor.style.overflowY = 'visible';
-
-  // FONDAMENTALE: Aspettiamo 150 millisecondi affinché il browser "disegni" l'allungamento del foglio
-  await new Promise(resolve => setTimeout(resolve, 150));
+  let clipBox = null;
 
   try {
-    const canvas = await html2canvas(element, { 
-      scale: 2, 
-      useCORS: true,
-      windowHeight: fullHeight // Diciamo alla libreria l'altezza esatta da catturare
-    });
-    
-    const imgData = canvas.toDataURL('image/png');
+    const pagePxWidth = 800;
+    const pagePxHeight = Math.round(pagePxWidth * (297 / 210)); // Proporzione esatta A4 (1131px)
+    const topPad = 30;
+    const bottomPad = 40;
+    const usableHeight = pagePxHeight - topPad - bottomPad;
+
+    // 2. Espandiamo l'editor a larghezza A4 reale per calcolare le righe senza tagli
+    element.style.width = pagePxWidth + 'px';
+    element.style.maxWidth = pagePxWidth + 'px';
+    element.style.borderRadius = '0';
+    element.style.boxShadow = 'none';
+    editor.style.height = 'auto';
+    editor.style.overflowY = 'visible';
+    editor.scrollTop = 0;
+
+    element.style.height = Math.max(pagePxHeight, editor.scrollHeight + 100) + 'px';
+
+    await new Promise(resolve => setTimeout(resolve, 150));
+
+    // 3. Calcoliamo le pagine evitando di tagliare qualsiasi riga a metà
+    const lines = getVisualLines(editor);
+    const pages = [];
+
+    if (lines.length === 0) {
+      pages.push({ startY: 0, endY: usableHeight });
+    } else {
+      let pageStartY = 0;
+      let i = 0;
+      while (i < lines.length) {
+        const startIndex = i;
+        while (i < lines.length && lines[i].bottom <= pageStartY + usableHeight) {
+          i++;
+        }
+
+        if (i >= lines.length) {
+          const lastBottom = Math.max(lines[lines.length - 1].bottom + 30, editor.scrollHeight + 10);
+          const endY = Math.min(lastBottom, pageStartY + pagePxHeight - topPad);
+          pages.push({ startY: pageStartY, endY });
+          break;
+        }
+
+        if (i === startIndex) {
+          const endY = pageStartY + usableHeight;
+          pages.push({ startY: pageStartY, endY });
+          pageStartY = endY;
+          while (i < lines.length && lines[i].bottom <= pageStartY) {
+            i++;
+          }
+        } else {
+          const prevBottom = lines[i - 1].bottom;
+          const nextTop = lines[i].top;
+          const cutY = nextTop >= prevBottom ? (prevBottom + nextTop) / 2 : prevBottom;
+          const endY = cutY <= pageStartY + usableHeight ? cutY : pageStartY + usableHeight;
+          pages.push({ startY: pageStartY, endY });
+          pageStartY = endY;
+        }
+      }
+    }
+
+    // 4. Prepariamo il contenitore di ritaglio per renderizzare ogni foglio A4 intero
+    clipBox = document.createElement('div');
+    clipBox.style.width = '100%';
+    clipBox.style.overflow = 'hidden';
+    clipBox.style.position = 'relative';
+    clipBox.style.boxSizing = 'content-box';
+    paperContent.insertBefore(clipBox, editor);
+    clipBox.appendChild(editor);
+
+    element.style.height = pagePxHeight + 'px';
+    window.scrollTo(0, 0);
+
     const { jsPDF } = window.jspdf;
-    
     const pdf = new jsPDF('p', 'mm', 'a4');
     const pdfWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
-    
-    // Altezza totale dell'immagine calcolata in proporzione alla pagina
-    const imgHeight = (canvas.height * pdfWidth) / canvas.width;
-    
-    let heightLeft = imgHeight;
-    let position = 0;
 
-    // Inserisce la prima pagina
-    pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, imgHeight);
-    heightLeft -= pageHeight;
+    for (let p = 0; p < pages.length; p++) {
+      const page = pages[p];
+      const topBleed = page.startY === 0 ? 15 : 0;
 
-    // Crea le pagine successive se l'immagine sfora
-    while (heightLeft > 0) {
-      position = position - pageHeight;
-      pdf.addPage();
-      pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, imgHeight);
-      heightLeft -= pageHeight;
+      clipBox.style.paddingTop = topBleed + 'px';
+      clipBox.style.marginTop = (-topBleed) + 'px';
+      clipBox.style.height = Math.max(0, page.endY - page.startY) + 'px';
+      editor.style.marginTop = (-page.startY) + 'px';
+
+      await new Promise(resolve => setTimeout(resolve, 50));
+
+      const canvas = await html2canvas(element, {
+        scale: 2,
+        useCORS: true,
+        width: pagePxWidth,
+        height: pagePxHeight,
+        scrollX: 0,
+        scrollY: 0,
+        windowWidth: 1000,
+        windowHeight: pagePxHeight + 400
+      });
+
+      const imgData = canvas.toDataURL('image/png');
+      if (p > 0) {
+        pdf.addPage();
+      }
+      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pageHeight);
     }
 
     pdf.save("quaderno_personalizzato.pdf");
@@ -265,15 +533,28 @@ async function generatePDF() {
     alert("Errore durante la generazione del PDF.");
     console.error(error);
   } finally {
-    // 4. Ripristiniamo tutto allo stato originale invisibilmente all'utente
+    // 5. Ripristiniamo tutto allo stato originale invisibilmente all'utente
+    if (clipBox && clipBox.parentNode) {
+      paperContent.insertBefore(editor, clipBox);
+      clipBox.remove();
+    }
+
+    element.style.width = originalElementWidth;
+    element.style.maxWidth = originalElementMaxWidth;
     element.style.height = originalElementHeight;
+    element.style.borderRadius = originalElementRadius;
+    element.style.boxShadow = originalElementShadow;
     editor.style.height = originalEditorHeight;
-    editor.style.overflowY = originalOverflow;
-    
+    editor.style.overflowY = originalEditorOverflow;
+    editor.style.marginTop = originalEditorMarginTop;
+    editor.scrollTop = prevEditorScrollTop;
+    window.scrollTo(prevScrollX, prevScrollY);
+
     btn.innerText = originalText;
     btn.disabled = false;
   }
 }
-</script>
+
+  </script>
 </body>
 </html>
