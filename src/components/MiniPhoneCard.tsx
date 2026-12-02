@@ -20,7 +20,7 @@ const PHONE_APPS: PhoneAppLink[] = [
   { label: "AudioBook", icon: "🇷🇺", url: "https://russo-audiobook.netlify.app/", accentBg: "bg-teal-500/20 border-teal-400/30" },
   { label: "Lettore Russo", icon: "🗣", url: "https://lettore-russo.vercel.app/", accentBg: "bg-orange-500/20 border-orange-400/30" },
   { label: "PoliglottaPdf", icon: "🌍", url: "https://poliglotta-pdf.vercel.app/", accentBg: "bg-yellow-500/20 border-yellow-400/30" },
-   { label: "Quaderno", icon: "📑", url: "https://quaderni-di-scrittura.vercel.app/", accentBg: "bg-yellow-500/20 border-yellow-400/30" },
+   
   
 ];
 
