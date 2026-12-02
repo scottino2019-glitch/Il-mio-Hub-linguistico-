@@ -3,14 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Editor Quaderno PDF a Righe (Selettivo)</title>
+  <title>Editor Quaderno PDF a Quadretti (Selettivo)</title>
   
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Are+You+Serious&family=Caveat+Brush&family=Caveat:wght@400..700&family=Handlee&family=Indie+Flower&family=Reenie+Beanie&display=swap" rel="stylesheet">
-  
   <style>
     :root {
       --paper-bg: #fafafa;
@@ -69,8 +68,9 @@
       right: 0;
       bottom: 0;
       left: 60px;
-      /* Ripristinato il background a singole righe orizzontali */
-      background: linear-gradient(transparent 29px, var(--line-color) 29px);
+      background-image: 
+        linear-gradient(transparent 29px, var(--line-color) 29px),
+        linear-gradient(90deg, transparent 29px, var(--line-color) 29px);
       background-size: 30px 30px;
       padding-top: 30px;
     }
@@ -131,10 +131,11 @@
     </div>
     <div>
       <label>Colore:</label>
+      <!-- oninput fa applicare il colore live mentre lo si trascina -->
       <input type="color" id="penColor" value="#1a237e" oninput="applyColor()" onchange="applyColor()">
     </div>
     <button class="btn-clear" onclick="clearAll()">Pulisci</button>
-    <button class="btn-pdf" id="btnExport" onclick="generatePDF()">Esporta PDF a Righe</button>
+    <button class="btn-pdf" id="btnExport" onclick="generatePDF()">Esporta PDF</button>
   </div>
 
   <div class="paper" id="printable-area">
@@ -147,7 +148,7 @@
     const editor = document.getElementById('editor');
     let savedRange = null;
 
-    // All'avvio della pagina forziamo il cursore nell'editor
+    // All'avvio della pagina forziamo il cursore nell'editor così è pronto da usare
     window.onload = () => { editor.focus(); };
 
     function updateVisualHighlight() {
@@ -200,7 +201,7 @@
       }
     }
 
-    // Salva in memoria la selezione clonando il Range
+    // Salva in memoria la selezione solo quando sei dentro l'editor, clonando il Range
     document.addEventListener('selectionchange', () => {
       const selection = window.getSelection();
       if (!selection || selection.rangeCount === 0) return;
@@ -211,10 +212,10 @@
       }
     });
 
-    // Ripristina la selezione per non perdere il focus
+    // Funzione chiave: Riattiva l'editor e rimette l'evidenziatore al suo posto
     function restoreSelection() {
       if (!savedRange) return false;
-      editor.focus();
+      editor.focus(); // Obbligatorio per far funzionare i comandi
       const selection = window.getSelection();
       selection.removeAllRanges();
       selection.addRange(savedRange);
@@ -554,7 +555,6 @@ async function generatePDF() {
     btn.disabled = false;
   }
 }
-
-  </script>
+</script>
 </body>
 </html>
